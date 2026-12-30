@@ -1,5 +1,10 @@
 name: Star Kernel 2
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+    inputs:
+      root:
+        description: "Root manager: none or ksun"
+        default: none
 jobs:
   build:
     runs-on: ubuntu-24.04
@@ -45,7 +50,9 @@ jobs:
           set -e
           git clone -q --depth 1 -b v2.0.1-penguinos https://github.com/flshr01/Kryha.git sm8635
           cd sm8635
-          curl -fsSL https://raw.githubusercontent.com/KernelSU-Next/KernelSU-Next/dev/kernel/setup.sh | bash -s dev
+          if [ "${{ inputs.root }}" = ksun ]; then
+            curl -fsSL https://raw.githubusercontent.com/KernelSU-Next/KernelSU-Next/dev/kernel/setup.sh | bash -s dev
+          fi
           ./kryha/prepare.sh
       - name: Build kernel, modules, DTBs
         run: |
@@ -58,10 +65,9 @@ jobs:
           source "$here/env.sh"
           cp "$here/peridot.config" "$out/.config"
           # Star OS partitions are EROFS LZMA; stock Kryha cannot mount them.
-          "$src/scripts/config" --file "$out/.config" -e EROFS_FS_ZIP_LZMA -e KSU
+          "$src/scripts/config" --file "$out/.config" -e EROFS_FS_ZIP_LZMA
           kernel_make olddefconfig prepare
           grep -q '^CONFIG_EROFS_FS_ZIP_LZMA=y' "$out/.config"
-          grep -q '^CONFIG_KSU=y' "$out/.config"
           cp "$out/.config" "$here/peridot.config"
           kernel_make Image modules
           SH
@@ -82,7 +88,7 @@ jobs:
           cat > ak3/anykernel.sh <<'SH'
           ### AnyKernel3 Ramdisk Mod Script
           properties() { '
-          kernel.string=Star Kernel 2 KSUN test (6.12.123)
+          kernel.string=Star Kernel 2 test (6.12.123)
           do.devicecheck=1
           do.modules=0
           do.systemless=0
@@ -102,5 +108,5 @@ jobs:
           cp star-kernel-2/Image ak3/Image
       - uses: actions/upload-artifact@v4
         with:
-          name: StarKernel2-AK3-KSUN
+          name: StarKernel2-AK3
           path: ak3
