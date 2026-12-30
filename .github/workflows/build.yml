@@ -10,7 +10,14 @@ jobs:
           set -e
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc
           sudo apt-get update
-          sudo apt-get install -y bc bison flex libssl-dev libelf-dev libdw-dev pahole device-tree-compiler gcc-aarch64-linux-gnu cpio zstd zip
+          sudo apt-get install -y bc bison flex libssl-dev libelf-dev libdw-dev cmake zlib1g-dev device-tree-compiler gcc-aarch64-linux-gnu cpio zstd zip
+          # Ubuntu's pahole 1.25 stops at 4096 per-CPU variables and BTF fails.
+          git clone -q --depth 1 -b v1.29 --recurse-submodules https://github.com/acmel/dwarves dwarves
+          cmake -S dwarves -B dwarves/build -D__LIB=lib -DCMAKE_BUILD_TYPE=Release
+          make -C dwarves/build -j"$(nproc)"
+          sudo make -C dwarves/build install
+          sudo ldconfig
+          pahole --version
       - name: Android clang, Rust, DT tools
         run: |
           set -e
@@ -25,7 +32,8 @@ jobs:
           git clone -q --depth 1 -b android16-release $G/external/avb avb
           ln -s "$PWD/avb/avbtool.py" libufdt/avbtool
           chmod +x libufdt/*
-          rustup toolchain install 1.82.0 --component rust-src
+          for t in mkdtimg ufdt_apply_overlay avbtool; do test -x "libufdt/$t"; done
+          rustup toolchain install 1.82.0 --component rust-src,rustfmt
           rustup default 1.82.0
           cargo install --locked bindgen-cli --version 0.69.5
           git init -q dtc-src
