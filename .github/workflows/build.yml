@@ -1,0 +1,68 @@
+name: Star Kernel 2
+on: workflow_dispatch
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    steps:
+      - name: Free disk and install tools
+        run: |
+          set -e
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc
+          sudo apt-get update
+          sudo apt-get install -y bc bison flex libssl-dev libelf-dev libdw-dev pahole device-tree-compiler gcc-aarch64-linux-gnu cpio zstd zip
+      - name: Android clang, Rust, DT tools
+        run: |
+          set -e
+          G=https://android.googlesource.com/platform
+          mkdir -p clang libufdt avb
+          ok=
+          for ref in android16-release android16-qpr2-release main; do
+            if curl -fsSL "$G/prebuilts/clang/host/linux-x86/+archive/refs/heads/$ref/clang-r536225.tar.gz" -o c.tgz && tar -xzf c.tgz -C clang; then ok=1; break; fi
+          done
+          [ -n "$ok" ]
+          curl -fsSL "$G/prebuilts/misc/+archive/refs/heads/android16-release/linux-x86/libufdt.tar.gz" | tar -xz -C libufdt
+          git clone -q --depth 1 -b android16-release $G/external/avb avb
+          ln -s "$PWD/avb/avbtool.py" libufdt/avbtool
+          chmod +x libufdt/*
+          rustup toolchain install 1.82.0 --component rust-src
+          rustup default 1.82.0
+          cargo install --locked bindgen-cli --version 0.69.5
+          git init -q dtc-src
+          git -C dtc-src fetch -q --depth=1 https://github.com/Project-PenguinOS/external_dtc.git d6156ad79381fa89d1edfec49ed2ae56e274f3d9
+          git -C dtc-src checkout -q FETCH_HEAD
+          make -C dtc-src NO_PYTHON=1 EXTRA_CFLAGS='-std=gnu17 -Wno-error=sign-compare' fdtget fdtput fdtoverlay fdtoverlaymerge
+      - name: Kernel source
+        run: |
+          set -e
+          git clone -q --depth 1 -b v2.0.1-penguinos https://github.com/flshr01/Kryha.git sm8635
+          cd sm8635
+          curl -fsSL https://raw.githubusercontent.com/tiann/KernelSU/main/kernel/setup.sh | bash -s main
+          ./kryha/prepare.sh
+      - name: Build kernel, modules, DTBs
+        run: |
+          set -e
+          export PATH="$PWD/clang/bin:$PWD/dtc-src:$PWD/libufdt:$PATH"
+          export LIBCLANG_PATH="$PWD/clang/lib" LD_LIBRARY_PATH="$PWD/dtc-src/libfdt"
+          cat > build2.sh <<'SH'
+          set -euo pipefail
+          here=$PWD/sm8635/kryha
+          source "$here/env.sh"
+          cp "$here/peridot.config" "$out/.config"
+          # Star OS partitions are EROFS LZMA; stock Kryha cannot mount them.
+          "$src/scripts/config" --file "$out/.config" -e EROFS_FS_ZIP_LZMA -e KSU
+          kernel_make olddefconfig prepare
+          grep -q '^CONFIG_EROFS_FS_ZIP_LZMA=y' "$out/.config"
+          grep -q '^CONFIG_KSU=y' "$out/.config"
+          cp "$out/.config" "$here/peridot.config"
+          kernel_make Image modules
+          SH
+          bash build2.sh
+          ./sm8635/kryha/modules.sh
+          ./sm8635/kryha/dtbs.sh
+          python3 sm8635/kryha/stage.py "$PWD/star-kernel-2"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: star-kernel-2
+          path: star-kernel-2
+          retention-days: 14
