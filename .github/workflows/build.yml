@@ -45,7 +45,7 @@ jobs:
           set -e
           git clone -q --depth 1 -b v2.0.1-penguinos https://github.com/flshr01/Kryha.git sm8635
           cd sm8635
-          curl -fsSL https://raw.githubusercontent.com/tiann/KernelSU/main/kernel/setup.sh | bash -s main
+          curl -fsSL https://raw.githubusercontent.com/KernelSU-Next/KernelSU-Next/dev/kernel/setup.sh | bash -s dev
           ./kryha/prepare.sh
       - name: Build kernel, modules, DTBs
         run: |
@@ -74,3 +74,33 @@ jobs:
           name: star-kernel-2
           path: star-kernel-2
           retention-days: 14
+      - name: AnyKernel3 zip
+        run: |
+          set -e
+          git clone -q --depth 1 https://github.com/osm0sis/AnyKernel3 ak3
+          rm -rf ak3/.git ak3/.github ak3/README.md
+          cat > ak3/anykernel.sh <<'SH'
+          ### AnyKernel3 Ramdisk Mod Script
+          properties() { '
+          kernel.string=Star Kernel 2 KSUN test (6.12.123)
+          do.devicecheck=1
+          do.modules=0
+          do.systemless=0
+          do.cleanup=1
+          do.cleanuponabort=0
+          device.name1=peridot
+          device.name2=peridotin
+          '; }
+          BLOCK=boot;
+          IS_SLOT_DEVICE=auto;
+          RAMDISK_COMPRESSION=auto;
+          PATCH_VBMETA_FLAG=auto;
+          . tools/ak3-core.sh;
+          split_boot;
+          flash_boot;
+          SH
+          cp star-kernel-2/Image ak3/Image
+      - uses: actions/upload-artifact@v4
+        with:
+          name: StarKernel2-AK3-KSUN
+          path: ak3
