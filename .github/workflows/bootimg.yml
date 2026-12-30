@@ -1,0 +1,37 @@
+name: boot.img for fastboot
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: Build run to pack
+        required: true
+permissions:
+  actions: read
+  contents: read
+jobs:
+  pack:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    env:
+      RUN_ID: ${{ inputs.run_id }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Wait for the build
+        run: |
+          while [ "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" -q .status)" != completed ]; do sleep 60; done
+          test "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" -q .conclusion)" = success
+      - uses: actions/download-artifact@v4
+        with:
+          name: star-kernel-2
+          path: built
+          run-id: ${{ inputs.run_id }}
+          github-token: ${{ github.token }}
+      - run: |
+          set -e
+          git clone -q --depth 1 https://android.googlesource.com/platform/system/tools/mkbootimg mk
+          mkdir out
+          python3 mk/mkbootimg.py --header_version 4 --os_version 17.0.0 --os_patch_level 2026-10 --kernel built/Image -o out/boot-starkernel2.img
+      - uses: actions/upload-artifact@v4
+        with:
+          name: StarKernel2-boot-img
+          path: out
