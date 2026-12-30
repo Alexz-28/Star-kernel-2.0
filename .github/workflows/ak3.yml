@@ -1,0 +1,44 @@
+name: AnyKernel3 zip
+on: workflow_dispatch
+permissions:
+  actions: read
+  contents: read
+jobs:
+  zip:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: star-kernel-2
+          path: built
+          run-id: 52754809326
+          github-token: ${{ github.token }}
+      - run: |
+          set -e
+          git clone -q --depth 1 https://github.com/osm0sis/AnyKernel3 ak3
+          rm -rf ak3/.git ak3/.github ak3/README.md
+          cat > ak3/anykernel.sh <<'SH'
+          ### AnyKernel3 Ramdisk Mod Script
+          properties() { '
+          kernel.string=Star Kernel 2 test (6.12.123)
+          do.devicecheck=1
+          do.modules=0
+          do.systemless=0
+          do.cleanup=1
+          do.cleanuponabort=0
+          device.name1=peridot
+          device.name2=peridotin
+          '; }
+          BLOCK=boot;
+          IS_SLOT_DEVICE=auto;
+          RAMDISK_COMPRESSION=auto;
+          PATCH_VBMETA_FLAG=auto;
+          . tools/ak3-core.sh;
+          split_boot;
+          flash_boot;
+          SH
+          cp built/Image ak3/Image
+      - uses: actions/upload-artifact@v4
+        with:
+          name: StarKernel2-AK3-test
+          path: ak3
