@@ -5,6 +5,9 @@ on:
       root:
         description: "Root manager: none or ksun"
         default: none
+      branch:
+        description: Kryha branch or tag
+        default: kryha-6.12
 jobs:
   build:
     runs-on: ubuntu-24.04
@@ -48,7 +51,7 @@ jobs:
       - name: Kernel source
         run: |
           set -e
-          git clone -q --depth 1 -b v2.0.1-penguinos https://github.com/flshr01/Kryha.git sm8635
+          git clone -q --depth 1 -b "${{ inputs.branch }}" https://github.com/flshr01/Kryha.git sm8635
           cd sm8635
           if [ "${{ inputs.root }}" = ksun ]; then
             curl -fsSL https://raw.githubusercontent.com/KernelSU-Next/KernelSU-Next/dev/kernel/setup.sh | bash -s dev
