@@ -8,6 +8,9 @@ on:
       branch:
         description: Kryha branch or tag
         default: kryha-6.12
+      lzma:
+        description: "EROFS LZMA support: yes or no"
+        default: "yes"
 jobs:
   build:
     runs-on: ubuntu-24.04
@@ -58,6 +61,8 @@ jobs:
           fi
           ./kryha/prepare.sh
       - name: Build kernel, modules, DTBs
+        env:
+          LZMA_FLAG: ${{ inputs.lzma == 'no' && 'd' || 'e' }}
         run: |
           set -e
           export PATH="$PWD/clang/bin:$PWD/dtc-src:$PWD/libufdt:$PATH"
@@ -68,9 +73,9 @@ jobs:
           source "$here/env.sh"
           cp "$here/peridot.config" "$out/.config"
           # Star OS partitions are EROFS LZMA; stock Kryha cannot mount them.
-          "$src/scripts/config" --file "$out/.config" -e EROFS_FS_ZIP_LZMA
+          "$src/scripts/config" --file "$out/.config" -$LZMA_FLAG EROFS_FS_ZIP_LZMA
           kernel_make olddefconfig prepare
-          grep -q '^CONFIG_EROFS_FS_ZIP_LZMA=y' "$out/.config"
+          if [ "$LZMA_FLAG" = e ]; then grep -q '^CONFIG_EROFS_FS_ZIP_LZMA=y' "$out/.config"; fi
           cp "$out/.config" "$here/peridot.config"
           kernel_make Image modules
           SH
